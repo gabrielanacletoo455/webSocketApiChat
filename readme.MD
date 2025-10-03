@@ -1,4 +1,4 @@
-# 💬 BackChat - API Simples de Chat
+# 💬 API Simples de Chat
 
 Uma **API simples de chat em tempo real** desenvolvida com **Node.js** e **WebSocket** para fins de estudo e aprendizado.
 
