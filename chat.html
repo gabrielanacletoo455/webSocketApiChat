@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Chat WebSocket</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #F8FAFC;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    #chat-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+    .message {
+      padding: 8px 12px;
+      border-radius: 12px;
+      margin-bottom: 8px;
+      max-width: 60%;
+    }
+    .my-message {
+      background-color: #3B82F6;
+      color: #fff;
+      align-self: flex-end;
+    }
+    .other-message {
+      background-color: #fff;
+      color: #000;
+      align-self: flex-start;
+      border: 1px solid #ddd;
+    }
+    #users {
+      margin-bottom: 8px;
+      font-size: 14px;
+      color: #555;
+    }
+    #input-area {
+      display: flex;
+      padding: 8px;
+      background-color: #fff;
+      border-top: 1px solid #ddd;
+    }
+    #input-area input {
+      flex: 1;
+      padding: 8px 12px;
+      font-size: 16px;
+      border-radius: 24px;
+      border: 1px solid #ddd;
+      outline: none;
+    }
+    #input-area button {
+      margin-left: 8px;
+      padding: 8px 16px;
+      border: none;
+      border-radius: 24px;
+      background-color: #3B82F6;
+      color: #fff;
+      cursor: pointer;
+    }
+    #login-overlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(0,0,0,0.6);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    #login-box {
+      background: #fff;
+      padding: 24px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    #login-box input {
+      padding: 8px;
+      font-size: 16px;
+      width: 200px;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="login-overlay">
+  <div id="login-box">
+    <h2>Digite seu nome</h2>
+    <input type="text" id="nameInput" placeholder="Seu nome..." />
+    <br/>
+   <button id="enterBtn" type="button">Entrar</button>
+  </div>
+</div>
+
+<div id="chat-container" style="display:none;">
+  <div id="users"></div>
+  <div id="messages"></div>
+  <form id="input-area" autocomplete="off">
+    <input type="text" id="messageInput" placeholder="Digite sua mensagem..." autocomplete="off" />
+    <button id="sendBtn" type="submit">Enviar</button>
+  </form>
+</div>
+
+<script>
+  let ws;
+  let myName = '';
+
+  const loginOverlay = document.getElementById('login-overlay');
+  const enterBtn = document.getElementById('enterBtn');
+  const nameInput = document.getElementById('nameInput');
+
+  const chatContainer = document.getElementById('chat-container');
+  const messagesDiv = document.getElementById('messages');
+  const usersDiv = document.getElementById('users');
+  const messageInput = document.getElementById('messageInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const inputArea = document.getElementById('input-area');
+
+  enterBtn.addEventListener('click', () => {
+    
+    const name = nameInput.value.trim();
+    if (!name) return;
+    myName = name;
+
+    ws = new WebSocket('ws://172.25.9.39:8080'); // Seu servidor
+    ws.onopen = () => {
+      console.log('Conectado ao WebSocket');
+      // Autenticação
+     ws.send(JSON.stringify({ type: 'message', name }));
+      loginOverlay.style.display = 'none';
+      chatContainer.style.display = 'flex';
+    };
+
+    ws.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+
+      switch(data.type) {
+        case 'message':
+          if (data.text && data.author) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = 'message ' + (data.author === myName ? 'my-message' : 'other-message');
+            msgDiv.textContent = `${data.author === myName ? 'Você' : data.author}: ${data.text}`;
+            messagesDiv.appendChild(msgDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+          }
+          break;
+        case 'users':
+          if (data.users) {
+            usersDiv.textContent = `Online: ${data.users.map(u => u.name).join(', ')}`;
+          }
+          break;
+        case 'recent_messages':
+          if (data.messages) {
+            messagesDiv.innerHTML = '';
+            data.messages.forEach(msg => {
+              const msgDiv = document.createElement('div');
+              msgDiv.className = 'message ' + (msg.author === myName ? 'my-message' : 'other-message');
+              msgDiv.textContent = `${msg.author === myName ? 'Você' : msg.author}: ${msg.text}`;
+              messagesDiv.appendChild(msgDiv);
+            });
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+          }
+          break;
+      }
+    };
+
+    ws.onclose = () => {
+      console.log('Desconectado do WebSocket');
+      alert('Conexão perdida!');
+    };
+
+    ws.onerror = (err) => console.error('Erro no WebSocket', err);
+  });
+
+  // Garante que o botão nunca seja submit e previne qualquer submit de formulário
+  document.addEventListener('submit', function(e) {
+    e.preventDefault();
+  });
+
+  inputArea.addEventListener('submit', function(e) {
+    e.preventDefault(); // Impede recarregamento
+    const text = messageInput.value.trim();
+    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'message', text }));
+    messageInput.value = '';
+  });
+
+  messageInput.addEventListener('keyup', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      sendBtn.click();
+    }
+  });
+</script>
+
+</body>
+</html>
